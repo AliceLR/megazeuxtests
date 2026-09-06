@@ -35,6 +35,7 @@ enum S3M_features
   FT_OVER_255_INSTRUMENTS,
   FT_OVER_256_PATTERNS,
   FT_OVER_256_ORDERS,
+  FT_END_MARK_AT_START,
   FT_ADLIB,
   FT_ADLIB_CHANNELS,
   FT_ADLIB_INSTRUMENTS,
@@ -54,6 +55,7 @@ static const char *FEATURE_STR[NUM_FEATURES] =
   "I>255",
   "P>256",
   "O>256",
+  "O:End@Start",
   "AdLib",
   "AdLib(C)",
   "AdLib(I)",
@@ -232,28 +234,23 @@ struct S3M_event
 
 struct S3M_pattern
 {
-  S3M_event *events = nullptr;
+  std::vector<S3M_event> events;
   uint16_t packed_size;
   uint16_t pattern_segment; /* paragraph pointer to this pattern */
 
-  ~S3M_pattern()
+  void reserve(uint8_t channels, uint8_t rows)
   {
-    delete[] events;
-  }
-
-  void allocate(uint8_t channels, uint8_t rows)
-  {
-    events = new S3M_event[channels * rows]{};
+    events.reserve(channels * rows);
   }
 };
 
 struct S3M_data
 {
   S3M_header     header;
-  uint8_t        *orders = nullptr;
-  S3M_instrument *instruments = nullptr;
-  S3M_pattern    *patterns = nullptr;
-  uint8_t        *buffer = nullptr;
+  std::vector<uint8_t>        orders;
+  std::vector<S3M_instrument> instruments;
+  std::vector<S3M_pattern>    patterns;
+  std::vector<uint8_t>        buffer;
 
   char name[29];
   const char *tracker_string;
@@ -263,20 +260,12 @@ struct S3M_data
   unsigned int num_adlib;
   bool uses[NUM_FEATURES];
 
-  ~S3M_data()
-  {
-    delete[] orders;
-    delete[] instruments;
-    delete[] patterns;
-    delete[] buffer;
-  }
-
   void allocate()
   {
-    orders = new uint8_t[header.num_orders]{};
-    patterns = new S3M_pattern[header.num_patterns]{};
-    instruments = new S3M_instrument[header.num_instruments]{};
-    buffer = new uint8_t[1 << 16];
+    orders.resize(header.num_orders);
+    patterns.resize(header.num_patterns);
+    instruments.resize(header.num_instruments);
+    buffer.resize(1 << 16);
   }
 };
 
@@ -348,8 +337,14 @@ public:
     // Standard Scream Tracker 3 S3Ms are saved with this padded to
     // a multiple of 4 (to keep the segment pointers aligned?), but
     // other trackers (IT) seem to ignore that when saving.
-    if(!fread(m.orders, h.num_orders, 1, fp))
-      return modutil::READ_ERROR;
+    if(h.num_orders)
+    {
+      if(fread(m.orders.data(), 1, h.num_orders, fp) < h.num_orders)
+        return modutil::READ_ERROR;
+
+      if(m.orders[0] == S3MIT_MARK_END)
+        m.uses[FT_END_MARK_AT_START] = true;
+    }
 
     // Instrument parapointers.
     for(size_t i = 0; i < h.num_instruments; i++)
@@ -518,7 +513,7 @@ public:
     for(size_t i = 0; i < h.num_patterns; i++)
     {
       S3M_pattern &p = m.patterns[i];
-      p.allocate(MAX_CHANNELS, 64);
+      p.reserve(MAX_CHANNELS, 64);
 
       if(!p.pattern_segment)
         continue;
@@ -530,14 +525,14 @@ public:
       if(!p.packed_size)
         continue;
 
-      if(!fread(m.buffer, p.packed_size, 1, fp))
+      if(fread(m.buffer.data(), 1, p.packed_size, fp) < p.packed_size)
       {
         format::warning("read error at pattern %zu : segment %u", i, p.pattern_segment);
         return modutil::READ_ERROR;
       }
 
-      const uint8_t *pos = m.buffer;
-      const uint8_t *end = m.buffer + p.packed_size;
+      const uint8_t *pos = m.buffer.data();
+      const uint8_t *end = pos + p.packed_size;
       size_t row = 0;
       int row_sbx_count = 0;
       while(pos < end && row < 64)
@@ -550,11 +545,9 @@ public:
           continue;
         }
 
-        uint8_t chn = flg & 0x1f;
-        S3M_event *ev = &(p.events[row * MAX_CHANNELS + chn]);
-        *ev = S3M_event(flg, pos, end);
+        S3M_event &ev = p.events.emplace_back(flg, pos, end);
 
-        if(ev->effect == 19 && (ev->param & 0xf0) == 0xb0) // FIXME
+        if(ev.effect == 19 && (ev.param & 0xf0) == 0xb0) // FIXME
         {
           row_sbx_count++;
           if(row_sbx_count >= 2)
@@ -680,7 +673,7 @@ public:
     if(Config.dump_patterns)
     {
       format::line();
-      format::orders("Orders", m.orders, h.num_orders);
+      format::orders("Orders", m.orders.data(), h.num_orders);
 
       if(!Config.dump_pattern_rows)
         format::line();
@@ -700,7 +693,7 @@ public:
           continue;
         }
 
-        S3M_event *current = p.events;
+        S3M_event *current = p.events.data();
 
         for(size_t row = 0; row < 64; row++)
         {

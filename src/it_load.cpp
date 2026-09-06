@@ -56,6 +56,7 @@ enum IT_features
   FT_E_MACROSET,
   FT_E_MACRO,
   FT_E_MACROSMOOTH,
+  FT_END_MARK_AT_START,
   NUM_FEATURES
 };
 
@@ -81,6 +82,7 @@ static const char *FEATURE_STR[NUM_FEATURES] =
   "E:MacroSet",
   "E:Macro",
   "E:MacroSmooth",
+  "O:End@Start",
 };
 
 enum IT_flags
@@ -1005,6 +1007,9 @@ static modutil::error IT_read(FILE *fp)
     m.orders.resize(h.num_orders);
     if(!fread(m.orders.data(), h.num_orders, 1, fp))
       return modutil::READ_ERROR;
+
+    if(m.orders[0] == S3MIT_MARK_END)
+      m.uses[FT_END_MARK_AT_START] = true;
   }
 
   if(h.num_instruments && (h.flags & F_INST_MODE))

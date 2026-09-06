@@ -28,6 +28,9 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#define S3MIT_MARK_SKIP 0xfe
+#define S3MIT_MARK_END  0xff
+
 template<class T>
 constexpr T MAX(T a, T b)
 {
