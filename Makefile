@@ -149,6 +149,10 @@ WAV2AVR_OBJS := \
   ${OBJ}/error.o \
   ${OBJ}/Config.o \
 
+WAVLOOP_EXE  := wavloop${BINEXT}
+WAVLOOP_OBJS := \
+  ${CONV_OBJ}/wavloop.o \
+
 IFFDUMP_EXE  := iffdump${BINEXT}
 IFFDUMP_OBJS := \
   ${OBJ}/iffdump.o \
@@ -215,6 +219,10 @@ ${COCORIP_OBJS}: $(filter-out $(wildcard ${CONV_OBJ}),${CONV_OBJ})
 ${WAV2AVR_EXE}: ${WAV2AVR_OBJS}
 ${WAV2AVR_OBJS}: $(filter-out $(wildcard ${CONV_OBJ}),${CONV_OBJ})
 
+-include ${WAVLOOP_OBJS:.o=.d}
+${WAVLOOP_EXE}: ${WAVLOOP_OBJS}
+${WAVLOOP_OBJS}: $(filter-out $(wildcard ${CONV_OBJ}),${CONV_OBJ})
+
 -include ${IFFDUMP_OBJS:.o=.d}
 ${IFFDUMP_EXE}: ${IFFDUMP_OBJS}
 ${IFFDUMP_OBJS}: $(filter-out $(wildcard ${OBJ}),${OBJ})
@@ -248,6 +256,7 @@ ALL_EXES := \
   ${S3M2LIQ_EXE} \
   ${COCORIP_EXE} \
   ${WAV2AVR_EXE} \
+  ${WAVLOOP_EXE} \
   ${IFFDUMP_EXE} \
   ${ICODIAG_EXE} \
   ${UNARC_EXE} \
@@ -301,6 +310,10 @@ ${WAV2AVR_EXE}:
 	$(if ${V},,@echo " LINK    " $@)
 	${LINKCXX} ${LDFLAGS} -o $@ ${WAV2AVR_OBJS} ${LDLIBS}
 
+${WAVLOOP_EXE}:
+	$(if ${V},,@echo " LINK    " $@)
+	${LINKCC} ${LDFLAGS} -o $@ ${WAVLOOP_OBJS} ${LDLIBS}
+
 ${IFFDUMP_EXE}:
 	$(if ${V},,@echo " LINK    " $@)
 	${LINKCXX} ${LDFLAGS} -o $@ ${IFFDUMP_OBJS} ${LDLIBS}
@@ -337,6 +350,7 @@ clean:
 	rm -f s3m2liq s3m2liq.exe s3m2liq_san*
 	rm -f cocorip cocorip.exe cocorip_san*
 	rm -rf wav2avr wav2avr.exe wav2avr_san*
+	rm -f wavloop wavloop.exe wavloop_san*
 	rm -f iffdump iffdump.exe iffdump_san*
 	rm -f icodiag icodiag.exe icodiag_san*
 	rm -f unarc unarc.exe unarc_san*
